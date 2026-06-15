@@ -15,28 +15,34 @@ class InputAngsuranController extends Controller
     {
         $pinjamanAktif = Loan::with('user')
             ->whereIn('status', ['approved', 'ready_for_disbursement', 'active'])
-            ->get();
+            ->paginate(20);
 
-        $loanList = $pinjamanAktif->map(fn ($l) => [
+        $loanList = $pinjamanAktif->through(fn($l) => [
             'id' => $l->id,
             'loan_number' => $l->loan_number,
             'amount' => $l->amount,
             'status' => $l->status,
             'user' => ['name' => $l->user?->name ?? 'Unknown'],
-        ])->values();
+        ]);
 
         return view('pengurus.inpangsuran.index', compact('pinjamanAktif', 'loanList'));
     }
 
     public function getDataPinjaman(Loan $loan)
     {
+        $totals = Installment::where('loan_id', $loan->id)
+            ->selectRaw("
+                SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) as terbayar,
+                SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) as sisa,
+                SUM(CASE WHEN status='pending' THEN amount ELSE 0 END) as sisa_amount,
+                COUNT(*) as total
+            ")
+            ->first();
+
         $angsuran = Installment::where('loan_id', $loan->id)
             ->where('status', 'pending')
             ->orderBy('installment_number')
             ->first();
-
-        $terbayar = Installment::where('loan_id', $loan->id)->where('status', 'paid')->count();
-        $sisaAngsuran = Installment::where('loan_id', $loan->id)->where('status', 'pending')->count();
 
         $terakhirBayar = Installment::where('loan_id', $loan->id)
             ->where('status', 'paid')
@@ -44,12 +50,12 @@ class InputAngsuranController extends Controller
             ->first();
 
         return response()->json([
-            'nama' => $loan->user->name,
+            'nama' => $loan->user?->name,
             'no_pinjaman' => $loan->loan_number,
-            'sisa_pinjaman' => Installment::where('loan_id', $loan->id)->where('status', 'pending')->sum('amount'),
-            'sisa_angsuran' => $sisaAngsuran,
-            'total_angsuran' => Installment::where('loan_id', $loan->id)->count(),
-            'terbayar' => $terbayar,
+            'sisa_pinjaman' => $totals->sisa_amount ?? 0,
+            'sisa_angsuran' => $totals->sisa ?? 0,
+            'total_angsuran' => $totals->total ?? 0,
+            'terbayar' => $totals->terbayar ?? 0,
             'terakhir_bayar' => $terakhirBayar?->paid_date?->format('d F Y'),
             'jatuh_tempo' => $angsuran?->due_date?->format('d F Y'),
             'angsuran_ke' => $angsuran?->installment_number,
@@ -73,7 +79,7 @@ class InputAngsuranController extends Controller
             ->orderBy('installment_number')
             ->first();
 
-        if (! $angsuran) {
+        if (!$angsuran) {
             if ($request->ajax()) {
                 return response()->json(['success' => false, 'message' => 'Semua angsuran sudah lunas.']);
             }
@@ -96,9 +102,10 @@ class InputAngsuranController extends Controller
         }
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'input_installment',
-            'description' => 'Input angsuran ke-'.$angsuran->installment_number.' untuk '.$loan->loan_number.' via '.$paymentMethod,
+            'description' => 'Input angsuran ke-' . $angsuran->installment_number . ' untuk ' . $loan->loan_number . ' via ' . $paymentMethod,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);

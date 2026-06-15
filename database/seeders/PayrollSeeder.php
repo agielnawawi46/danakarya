@@ -12,7 +12,7 @@ class PayrollSeeder extends Seeder
     public function run(): void
     {
         $employees = User::role(['pengurus', 'pengawas', 'admin'])->get();
-        $organization = Organization::first();
+        $organization = Organization::find(1);
 
         for ($month = 1; $month <= 5; $month++) {
             foreach ($employees as $employee) {
@@ -23,6 +23,7 @@ class PayrollSeeder extends Seeder
                 $netSalary = $baseSalary + $allowance - $wajibDeduction - $otherDeduction;
 
                 Payroll::create([
+                    'organization_id' => 1,
                     'user_id' => $employee->id,
                     'period_month' => $month,
                     'period_year' => 2026,

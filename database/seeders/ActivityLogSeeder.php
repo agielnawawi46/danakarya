@@ -20,6 +20,7 @@ class ActivityLogSeeder extends Seeder
         for ($i = 0; $i < 50; $i++) {
             $user = $users->random();
             ActivityLog::create([
+                'organization_id' => 1,
                 'user_id' => $user->id,
                 'action' => $actions[array_rand($actions)],
                 'description' => fake()->sentence(),

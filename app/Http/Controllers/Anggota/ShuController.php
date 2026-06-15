@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Anggota;
 
 use App\Http\Controllers\Controller;
-use App\Models\Organization;
 use App\Models\Saving;
 use App\Models\SavingsTransaction;
 use App\Models\Shu;
@@ -50,25 +49,23 @@ class ShuController extends Controller
         $riwayatSHU = ShuMember::with('shu')
             ->where('user_id', $user->id)
             ->orderByDesc('id')
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'tahun' => $item->shu?->year ?? '-',
-                    'jasa_modal' => $item->modal_amount,
-                    'jasa_anggota' => $item->member_amount,
-                    'total_diterima' => $item->amount,
-                    'metode_penyaluran' => $item->distribution_method ?? 'Tunai',
-                    'status' => match ($item->status) {
-                        'distributed' => 'Dibagikan',
-                        'taken' => 'Sudah Diambil',
-                        default => 'Menunggu',
-                    },
-                ];
-            });
+            ->paginate(20)
+            ->through(fn($item) => [
+                'tahun' => $item->shu?->year ?? '-',
+                'jasa_modal' => $item->modal_amount,
+                'jasa_anggota' => $item->member_amount,
+                'total_diterima' => $item->amount,
+                'metode_penyaluran' => $item->distribution_method ?? 'Tunai',
+                'status' => match ($item->status) {
+                    'distributed' => 'Dibagikan',
+                    'taken' => 'Sudah Diambil',
+                    default => 'Menunggu',
+                },
+            ]);
 
         $tahunBuku = $shuTerbaru?->year ?? now()->year;
 
-        $organization = Organization::first();
+        $organization = auth()->user()->organization;
 
         return view('anggota.shu.index', compact(
             'tahunBuku', 'totalSHU', 'statusSHU', 'jasaModal', 'jasaAnggota',
@@ -83,9 +80,10 @@ class ShuController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = auth()->user();
+        $orgId = $user->organization_id;
         $shuTerbaru = Shu::where('status', 'distributed')->latest('year')->first();
 
-        if (! $shuTerbaru) {
+        if (!$shuTerbaru) {
             return redirect()->route('anggota.shu')->with('error', 'Belum ada SHU yang tersedia untuk diambil.');
         }
 
@@ -93,7 +91,7 @@ class ShuController extends Controller
             ->where('user_id', $user->id)
             ->first();
 
-        if (! $shuMember || $shuMember->status !== 'distributed') {
+        if (!$shuMember || $shuMember->status !== 'distributed') {
             return redirect()->route('anggota.shu')->with('error', 'SHU tidak tersedia atau sudah diambil.');
         }
 
@@ -107,25 +105,26 @@ class ShuController extends Controller
 
         if ($distributionMethod === 'Simpanan Sukarela') {
             $simpananSukarela = Saving::firstOrCreate(
-                ['user_id' => $user->id, 'type' => 'sukarela'],
-                ['balance' => 0]
+                ['user_id' => $user->id, 'type' => 'sukarela', 'organization_id' => $orgId],
+                ['balance' => 0, 'organization_id' => $orgId]
             );
 
             $simpananSukarela->increment('balance', $shuMember->amount);
 
             SavingsTransaction::create([
+                'organization_id' => $orgId,
                 'saving_id' => $simpananSukarela->id,
                 'user_id' => $user->id,
                 'type' => 'setor',
                 'amount' => $shuMember->amount,
                 'transaction_date' => now(),
                 'status' => 'approved',
-                'description' => 'Transfer dari SHU Tahun '.($shuTerbaru->year ?? '-'),
+                'description' => 'Transfer dari SHU Tahun ' . ($shuTerbaru->year ?? '-'),
             ]);
 
             return redirect()->route('anggota.shu')->with('success', 'SHU berhasil dipindahkan ke Simpanan Sukarela. Saldo langsung bertambah.');
         }
 
-        return redirect()->route('anggota.shu')->with('success', 'SHU berhasil diambil. Metode: '.$distributionMethod);
+        return redirect()->route('anggota.shu')->with('success', 'SHU berhasil diambil. Metode: ' . $distributionMethod);
     }
 }

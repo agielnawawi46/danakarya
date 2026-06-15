@@ -17,26 +17,29 @@ class RekapAngsuranController extends Controller
             ->count();
         $totalAktif = Installment::count();
 
-        $daftarAngsuran = Loan::with('user', 'installments')
+        $loans = Loan::with('user')
             ->whereIn('status', ['active', 'approved', 'ready_for_disbursement', 'paid'])
-            ->get()
-            ->flatMap(function ($loan) {
-                return $loan->installments->map(function ($inst) use ($loan) {
-                    $isOverdue = $inst->status === 'pending' && $inst->due_date < now();
+            ->orderBy('created_at', 'desc')
+            ->get();
 
-                    return [
-                        'nama_anggota' => $loan->user->name,
-                        'no_pinjaman' => $loan->loan_number,
-                        'angsuran_ke' => $inst->installment_number.'/'.$loan->tenure_months,
-                        'total_angsuran' => $inst->amount,
-                        'sisa_outstanding' => $loan->installments->where('status', 'pending')->sum('amount'),
-                        'status_label' => $isOverdue ? 'menunggak' : ($inst->status === 'paid' ? 'lancar' : 'pending'),
-                    ];
-                });
-            })
-            ->sortByDesc(function ($item) {
-                return $item['status_label'] === 'menunggak' ? 0 : 1;
-            })
+        $daftarAngsuran = $loans->flatMap(function ($loan) {
+            $installments = $loan->installments()->select('status', 'due_date', 'amount', 'installment_number', 'loan_id')->get();
+            $pendingAmount = $installments->where('status', 'pending')->sum('amount');
+
+            return $installments->map(function ($inst) use ($loan, $pendingAmount) {
+                $isOverdue = $inst->status === 'pending' && $inst->due_date < now();
+
+                return [
+                    'nama_anggota' => $loan->user?->name ?? '-',
+                    'no_pinjaman' => $loan->loan_number,
+                    'angsuran_ke' => $inst->installment_number . '/' . $loan->tenure_months,
+                    'total_angsuran' => $inst->amount,
+                    'sisa_outstanding' => $pendingAmount,
+                    'status_label' => $isOverdue ? 'menunggak' : ($inst->status === 'paid' ? 'lancar' : 'pending'),
+                ];
+            });
+        })
+            ->sortByDesc(fn($item) => $item['status_label'] === 'menunggak' ? 0 : 1)
             ->values();
 
         return view('pengawas.rekapangsuran.index', compact(

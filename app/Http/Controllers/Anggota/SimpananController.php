@@ -15,18 +15,18 @@ class SimpananController extends Controller
     public function index(): View
     {
         $user = auth()->user();
-        $organization = Organization::first();
+        $organization = auth()->user()->organization;
 
         $pokokAmount = $organization?->pokok_amount ?? 500000;
 
         $simpananPokok = Saving::firstOrCreate(
-            ['user_id' => $user->id, 'type' => 'pokok'],
-            ['balance' => $pokokAmount]
+            ['user_id' => $user->id, 'type' => 'pokok', 'organization_id' => $organization->id],
+            ['balance' => $pokokAmount, 'organization_id' => $organization->id]
         );
 
         $simpananWajib = Saving::firstOrCreate(
-            ['user_id' => $user->id, 'type' => 'wajib'],
-            ['balance' => 0]
+            ['user_id' => $user->id, 'type' => 'wajib', 'organization_id' => $organization->id],
+            ['balance' => 0, 'organization_id' => $organization->id]
         );
 
         $simpananSukarelaApproved = SavingsTransaction::where('user_id', $user->id)
@@ -42,12 +42,11 @@ class SimpananController extends Controller
         $riwayat = SavingsTransaction::where('user_id', $user->id)
             ->with('savingAccount')
             ->latest('transaction_date')
-            ->get();
+            ->paginate(20);
 
         $pokok = $simpananPokok->balance;
         $wajib = $simpananWajib->balance;
 
-        $paymentMethod = $organization?->payment_method ?? 'Transfer Manual';
         $wajibAmount = $organization?->wajib_amount ?? 0;
         $tglTagihan = $organization?->tgl_tagihan ?? 25;
 
@@ -55,14 +54,10 @@ class SimpananController extends Controller
             'namaKoperasi' => $organization?->name ?? 'Koperasi',
             'totalSaldo' => $pokok + $wajib + $saldoSukarela,
             'statusAnggota' => $user->status === 'active' ? 'Aktif' : 'Nonaktif',
-            'memberCode' => $user->member_code ?? 'KOP-'.str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
+            'memberCode' => $user->member_code ?? 'KOP-' . str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
             'joinDate' => $user->join_date?->format('F Y') ?? now()->format('F Y'),
-            'bankName' => $organization?->bank_name,
-            'bankAccountName' => $organization?->bank_account_name,
-            'bankAccountNumber' => $organization?->bank_account_number,
             'wajib' => $wajib,
             'wajibAmount' => $wajibAmount,
-            'paymentMethod' => $paymentMethod,
             'tglTagihan' => $tglTagihan,
             'pokok' => $pokok,
             'saldoSukarela' => $saldoSukarela,
@@ -74,22 +69,24 @@ class SimpananController extends Controller
     {
         $request->validate([
             'nominal' => 'required|numeric|min:1000',
-            'metode' => 'required|string|in:Transfer Bank (Manual),Potong Gaji (Bulan Depan),Transfer Bank,Bayar Langsung',
+            'metode' => 'required|string|in:Potong Gaji (Bulan Depan),Bayar Langsung',
         ]);
 
         $user = auth()->user();
+        $orgId = $user->organization_id;
         $type = $request->input('type', 'sukarela');
 
         if ($type === 'wajib') {
             $simpanan = Saving::firstOrCreate(
-                ['user_id' => $user->id, 'type' => 'wajib'],
-                ['balance' => 0]
+                ['user_id' => $user->id, 'type' => 'wajib', 'organization_id' => $orgId],
+                ['balance' => 0, 'organization_id' => $orgId]
             );
 
             $isTransferBank = $request->metode === 'Transfer Bank';
             $paymentMethod = $isTransferBank ? 'transfer_bank' : 'bayar_langsung';
 
-            $transaction = SavingsTransaction::create([
+            SavingsTransaction::create([
+                'organization_id' => $orgId,
                 'saving_id' => $simpanan->id,
                 'user_id' => $user->id,
                 'type' => 'setor',
@@ -98,7 +95,7 @@ class SimpananController extends Controller
                 'status' => $isTransferBank ? 'approved' : 'pending',
                 'payment_method' => $paymentMethod,
                 'verified_at' => $isTransferBank ? now() : null,
-                'description' => 'Pembayaran simpanan wajib via '.($isTransferBank ? 'Transfer Bank' : 'Bayar Langsung'),
+                'description' => 'Pembayaran simpanan wajib via ' . ($isTransferBank ? 'Transfer Bank' : 'Bayar Langsung'),
             ]);
 
             if ($isTransferBank) {
@@ -114,22 +111,23 @@ class SimpananController extends Controller
 
         // Sukarela
         $simpananSukarela = Saving::firstOrCreate(
-            ['user_id' => $user->id, 'type' => 'sukarela'],
-            ['balance' => 0]
+            ['user_id' => $user->id, 'type' => 'sukarela', 'organization_id' => $orgId],
+            ['balance' => 0, 'organization_id' => $orgId]
         );
 
         $isTransferBank = $request->metode === 'Transfer Bank (Manual)';
         $paymentMethod = $isTransferBank ? 'transfer_bank' : 'potong_gaji';
 
-        $transaction = SavingsTransaction::create([
+        SavingsTransaction::create([
+            'organization_id' => $orgId,
             'saving_id' => $simpananSukarela->id,
             'user_id' => $user->id,
             'type' => 'setor',
             'amount' => $request->nominal,
             'transaction_date' => now(),
-            'status' => $isTransferBank ? 'pending' : 'pending',
+            'status' => 'pending',
             'payment_method' => $paymentMethod,
-            'description' => 'Setoran sukarela via '.$request->metode,
+            'description' => 'Setoran sukarela via ' . $request->metode,
         ]);
 
         $msg = $request->metode === 'Transfer Bank (Manual)'

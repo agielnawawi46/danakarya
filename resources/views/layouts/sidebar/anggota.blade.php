@@ -66,6 +66,8 @@
 
         <p class="px-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-4">Lainnya</p>
 
+
+
         <a href="/anggota/shu" 
            class="group flex items-center gap-4 px-5 py-3.5 rounded-2xl transition-all duration-300 {{ request()->is('anggota/shu*') ? 'bg-blue-600 text-white shadow-xl shadow-blue-900/20' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
             <svg class="w-5 h-5 transition-transform duration-300 group-hover:rotate-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">

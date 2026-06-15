@@ -8,6 +8,7 @@ use App\Models\Installment;
 use App\Models\Loan;
 use App\Models\Organization;
 use App\Models\Saving;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -22,10 +23,14 @@ class KelolaPinjamanController extends Controller
         $pinjaman = Loan::with('user')
             ->orderByRaw("FIELD(status, 'pending', 'approved', 'ready_for_disbursement', 'active', 'rejected', 'paid')")
             ->latest()
-            ->get();
+            ->paginate(20);
+
+        $anggota = User::role('anggota')->select('id', 'name', 'email')->orderBy('name')->get();
+
+        $organization = auth()->user()->organization;
 
         return view('pengurus.kelpinjaman.index', compact(
-            'totalOutstanding', 'perluReview', 'estimasiCicilan', 'pinjaman'
+            'totalOutstanding', 'perluReview', 'estimasiCicilan', 'pinjaman', 'anggota', 'organization'
         ));
     }
 
@@ -39,12 +44,11 @@ class KelolaPinjamanController extends Controller
             'interest_rate' => 'nullable|numeric|min:0|max:100',
         ]);
 
-        $organization = Organization::first();
+        $organization = $request->user()->organization;
         $bungaRate = $request->interest_rate ?? ($organization?->bunga_rate ?? 0.8);
 
         $member = \App\Models\User::find($request->user_id);
 
-        // Rule: existing active loan check
         $activeLoan = Loan::where('user_id', $request->user_id)
             ->whereIn('status', ['pending', 'approved', 'ready_for_disbursement', 'active'])
             ->exists();
@@ -52,12 +56,10 @@ class KelolaPinjamanController extends Controller
             return back()->with('error', 'Anggota masih memiliki pinjaman yang belum diselesaikan.')->withInput();
         }
 
-        // Rule 1: active member check
         if ($organization->require_active_member && $member->status !== 'active') {
             return back()->with('error', 'Hanya anggota aktif yang dapat mengajukan pinjaman.')->withInput();
         }
 
-        // Rule 2: max loan amount check
         $memberSavings = Saving::where('user_id', $request->user_id)->sum('balance');
         $maxLoanBySavings = $memberSavings * ($organization->max_loan_percentage / 100);
         $maxLoanAmount = $organization->max_loan_amount > 0
@@ -68,7 +70,6 @@ class KelolaPinjamanController extends Controller
             return back()->with('error', "Jumlah pinjaman melebihi batas maksimum ({$formatted}).")->withInput();
         }
 
-        // Rule 3: max tenor check
         if ($request->tenure_months > $organization->max_tenor) {
             return back()->with('error', 'Tenor pinjaman melebihi batas maksimum ' . $organization->max_tenor . ' bulan.')->withInput();
         }
@@ -77,7 +78,6 @@ class KelolaPinjamanController extends Controller
         $totalPayment = $request->amount + $totalBunga;
         $monthlyPayment = $totalPayment / $request->tenure_months;
 
-        // Rule 4: monthly installment vs salary deduction limit check
         $maxInstallment = $member->base_salary * ($organization->max_salary_deduction / 100);
         if ($monthlyPayment > $maxInstallment) {
             $formatted = 'Rp ' . number_format($maxInstallment, 0, ',', '.');
@@ -85,7 +85,7 @@ class KelolaPinjamanController extends Controller
         }
 
         $loan = Loan::create([
-            'loan_number' => 'PJM-'.now()->format('Ymd').'-'.str_pad((string) (Loan::max('id') + 1), 4, '0', STR_PAD_LEFT),
+            'loan_number' => 'PJM-' . now()->format('Ymd') . '-' . str_pad((string) (Loan::max('id') + 1), 4, '0', STR_PAD_LEFT),
             'user_id' => $request->user_id,
             'amount' => $request->amount,
             'interest_rate' => $bungaRate,
@@ -98,9 +98,10 @@ class KelolaPinjamanController extends Controller
         ]);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'create_loan',
-            'description' => 'Membuat pinjaman baru: '.$loan->loan_number,
+            'description' => 'Membuat pinjaman baru: ' . $loan->loan_number,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -114,12 +115,9 @@ class KelolaPinjamanController extends Controller
             return back()->with('error', 'Pinjaman sudah diproses.');
         }
 
-        $organization = Organization::first();
+        $organization = $request->user()->organization;
         $member = $loan->user;
 
-        // Re-validate all rules at approval time
-
-        // Rule: existing active loan check (excluding current loan)
         $activeLoan = Loan::where('user_id', $member->id)
             ->where('id', '!=', $loan->id)
             ->whereIn('status', ['pending', 'approved', 'ready_for_disbursement', 'active'])
@@ -128,12 +126,10 @@ class KelolaPinjamanController extends Controller
             return back()->with('error', 'Anggota masih memiliki pinjaman lain yang belum diselesaikan.');
         }
 
-        // Rule 1: active member check
         if ($organization->require_active_member && $member->status !== 'active') {
             return back()->with('error', 'Anggota tidak aktif, tidak dapat menyetujui pinjaman.');
         }
 
-        // Rule 2: max loan amount check
         $memberSavings = Saving::where('user_id', $member->id)->sum('balance');
         $maxLoanBySavings = $memberSavings * ($organization->max_loan_percentage / 100);
         $maxLoanAmount = $organization->max_loan_amount > 0
@@ -144,12 +140,10 @@ class KelolaPinjamanController extends Controller
             return back()->with('error', "Jumlah pinjaman melebihi batas maksimum ({$formatted}).");
         }
 
-        // Rule 3: max tenor check
         if ($loan->tenure_months > $organization->max_tenor) {
             return back()->with('error', 'Tenor pinjaman melebihi batas maksimum ' . $organization->max_tenor . ' bulan.');
         }
 
-        // Rule 4: monthly installment vs salary deduction limit check
         $maxInstallment = $member->base_salary * ($organization->max_salary_deduction / 100);
         if ($loan->monthly_payment > $maxInstallment) {
             $formatted = 'Rp ' . number_format($maxInstallment, 0, ',', '.');
@@ -165,9 +159,10 @@ class KelolaPinjamanController extends Controller
         $this->generateInstallments($loan);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'approve_loan',
-            'description' => 'Menyetujui pinjaman: '.$loan->loan_number,
+            'description' => 'Menyetujui pinjaman: ' . $loan->loan_number,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -187,9 +182,10 @@ class KelolaPinjamanController extends Controller
         ]);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'reject_loan',
-            'description' => 'Menolak pinjaman: '.$loan->loan_number,
+            'description' => 'Menolak pinjaman: ' . $loan->loan_number,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -203,14 +199,13 @@ class KelolaPinjamanController extends Controller
             return back()->with('error', 'Pinjaman harus disetujui terlebih dahulu.');
         }
 
-        $loan->update([
-            'status' => 'ready_for_disbursement',
-        ]);
+        $loan->update(['status' => 'ready_for_disbursement']);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'ready_disburse_loan',
-            'description' => 'Menandai pinjaman siap cair: '.$loan->loan_number,
+            'description' => 'Menandai pinjaman siap cair: ' . $loan->loan_number,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -231,9 +226,10 @@ class KelolaPinjamanController extends Controller
         ]);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'disburse_loan',
-            'description' => 'Mencairkan pinjaman: '.$loan->loan_number,
+            'description' => 'Mencairkan pinjaman: ' . $loan->loan_number,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -244,7 +240,7 @@ class KelolaPinjamanController extends Controller
     private function generateInstallments(Loan $loan)
     {
         $installments = [];
-        $dueDay = min((int) (Organization::first()?->tgl_tagihan ?? 25), 28);
+        $dueDay = min((int) (request()->user()->organization?->tgl_tagihan ?? 25), 28);
 
         for ($i = 1; $i <= $loan->tenure_months; $i++) {
             $dueDate = now()->addMonths($i)->setDay($dueDay);
@@ -254,6 +250,7 @@ class KelolaPinjamanController extends Controller
             $monthlyPrincipal = ($loan->amount / $loan->tenure_months);
 
             $installments[] = [
+                'organization_id' => $loan->organization_id,
                 'loan_id' => $loan->id,
                 'installment_number' => $i,
                 'amount' => round($monthlyPrincipal + $monthlyInterest, 2),

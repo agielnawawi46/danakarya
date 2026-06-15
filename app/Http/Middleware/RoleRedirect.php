@@ -5,7 +5,6 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Spatie\Permission\Exceptions\RoleDoesNotExist;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleRedirect
@@ -14,7 +13,7 @@ class RoleRedirect
     {
         $user = $request->user();
 
-        if (! $user) {
+        if (!$user) {
             return $next($request);
         }
 
@@ -28,20 +27,20 @@ class RoleRedirect
             'pengawas' => 'pengawas',
         ];
 
-        try {
-            $expectedRole = $rolePrefixMap[$prefix] ?? null;
+        $expectedRole = $rolePrefixMap[$prefix] ?? null;
 
-            if ($expectedRole && ! $user->hasRole($expectedRole)) {
-                return $this->redirectToRoleDashboard($user);
+        if ($expectedRole) {
+            $userRole = session('user_role', fn() => $user->getRoleNames()->first());
+
+            if ($userRole !== $expectedRole) {
+                return $this->redirectToRoleDashboard($userRole);
             }
-        } catch (RoleDoesNotExist $e) {
-            return redirect('/');
         }
 
         return $next($request);
     }
 
-    private function redirectToRoleDashboard($user): RedirectResponse
+    private function redirectToRoleDashboard(?string $role): RedirectResponse
     {
         $roleRoutes = [
             'super_admin' => '/super-admin/dashboard',
@@ -51,16 +50,8 @@ class RoleRedirect
             'pengawas' => '/pengawas/dashboard',
         ];
 
-        foreach ($roleRoutes as $role => $path) {
-            try {
-                if ($user->hasRole($role)) {
-                    return redirect($path);
-                }
-            } catch (RoleDoesNotExist $e) {
-                continue;
-            }
-        }
+        $path = $roleRoutes[$role] ?? '/dashboard';
 
-        return redirect('/dashboard');
+        return redirect($path);
     }
 }

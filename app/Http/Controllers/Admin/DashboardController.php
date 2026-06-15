@@ -3,11 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActivityLog;
-use App\Models\Loan;
-use App\Models\Organization;
-use App\Models\Saving;
-use App\Models\SavingsTransaction;
+use App\Models\Payroll;
 use App\Models\User;
 use Illuminate\View\View;
 
@@ -16,42 +12,31 @@ class DashboardController extends Controller
     public function index(): View
     {
         $totalAnggota = User::role('anggota')->count();
-        $newAnggotaThisMonth = User::role('anggota')->where('join_date', '>=', now()->startOfMonth())->count();
-        $totalPengurus = User::role('pengurus')->count();
-        $totalPengawas = User::role('pengawas')->count();
+        $anggotaAktif = User::role('anggota')->where('status', 'active')->count();
+        $anggotaNonaktif = User::role('anggota')->where(function ($q) {
+            $q->where('status', '!=', 'active')->orWhereNull('status');
+        })->count();
+        $newAnggotaThisMonth = User::role('anggota')
+            ->where('join_date', '>=', now()->startOfMonth())
+            ->count();
 
-        $totalSimpananPokokWajib = Saving::whereIn('type', ['pokok', 'wajib'])->sum('balance');
-        $totalSukarelaMasuk = SavingsTransaction::where('type', 'setor')
-            ->where('status', 'approved')
-            ->sum('amount');
-        $totalSukarelaTarik = SavingsTransaction::where('type', 'tarik')
-            ->where('status', 'approved')
-            ->sum('amount');
-        $totalSimpanan = $totalSimpananPokokWajib + $totalSukarelaMasuk - $totalSukarelaTarik;
+        $currentMonth = now()->month;
+        $currentYear = now()->year;
+        $payrollBulanIni = Payroll::where('period_month', $currentMonth)
+            ->where('period_year', $currentYear)
+            ->get();
+        $payrollSudahDiproses = $payrollBulanIni->isNotEmpty();
+        $totalGaji = $payrollBulanIni->sum('net_salary');
+        $jumlahAnggotaDiproses = $payrollBulanIni->unique('user_id')->count();
 
-        $loanStats = Loan::selectRaw("
-            COALESCE(SUM(CASE WHEN status IN ('active','paid') THEN amount ELSE 0 END), 0) as total_pinjaman,
-            COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) as pinjaman_aktif,
-            COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) as pengajuan_menunggu,
-            COALESCE(SUM(CASE WHEN status IN ('active','paid') THEN total_payment ELSE 0 END), 0) as total_pinjaman_dengan_bunga
-        ")->first();
+        $organization = auth()->user()->organization;
 
-        $totalPinjaman = $loanStats->total_pinjaman;
-        $pinjamanAktif = $loanStats->pinjaman_aktif;
-        $pengajuanMenunggu = $loanStats->pengajuan_menunggu;
-        $totalPinjamanDenganBunga = $loanStats->total_pinjaman_dengan_bunga;
-        $persentaseBunga = $totalPinjaman > 0 ? round(($totalPinjamanDenganBunga - $totalPinjaman) / $totalPinjaman * 100, 1) : 0;
-
-        $pendingLoans = Loan::with('user')->where('status', 'pending')->latest()->take(10)->get();
-        $recentLogs = ActivityLog::with('user')->latest()->take(10)->get();
-
-        $organization = Organization::first();
+        $recentAnggota = User::role('anggota')->latest()->take(5)->get();
 
         return view('admin.dashboard.index', compact(
-            'totalAnggota', 'newAnggotaThisMonth', 'totalPengurus', 'totalPengawas',
-            'totalSimpanan', 'totalPinjaman', 'pinjamanAktif',
-            'pengajuanMenunggu', 'totalPinjamanDenganBunga', 'persentaseBunga',
-            'pendingLoans', 'recentLogs', 'organization'
+            'totalAnggota', 'anggotaAktif', 'anggotaNonaktif', 'newAnggotaThisMonth',
+            'payrollSudahDiproses', 'totalGaji', 'jumlahAnggotaDiproses',
+            'organization', 'recentAnggota'
         ));
     }
 }

@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Traits\Tenantable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Installment extends Model
 {
+    use Tenantable;
+
     protected $fillable = [
+        'organization_id',
         'loan_id',
         'installment_number',
         'amount',
@@ -33,5 +37,10 @@ class Installment extends Model
     public function loan(): BelongsTo
     {
         return $this->belongsTo(Loan::class);
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
     }
 }

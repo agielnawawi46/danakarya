@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('sidebar')
-    @include('layouts.sidebar.admin')
+    @include('layouts.sidebar.super-admin')
 @endsection
 
 @section('content')
@@ -31,7 +31,7 @@
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div class="flex items-center gap-4">
             <div>
-                <h1 class="text-3xl font-black text-slate-800 tracking-tight">Pengaturan Akun</h1>
+                <h1 class="text-3xl font-black text-slate-800 tracking-tight">Profil Akun</h1>
                 <p class="text-slate-500 font-medium">Informasi personal dan keamanan akun Anda.</p>
             </div>
         </div>
@@ -54,7 +54,7 @@
         {{-- KONTEN UTAMA --}}
         <div class="lg:col-span-3">
             
-            {{-- TAB: PROFIL (READ ONLY VIEW) --}}
+            {{-- TAB: PROFIL --}}
             <div x-show="tab === 'profil'" class="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden" x-cloak>
                 <div class="p-10 space-y-10">
                     <div class="flex flex-col md:flex-row items-center gap-8 border-b border-slate-50 pb-8">
@@ -63,7 +63,7 @@
                         </div>
                         <div class="text-center md:text-left">
                             <h2 class="text-2xl font-black text-slate-800">{{ $authUser->name }}</h2>
-                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">{{ $authUser->roles->first()->name ?? 'Admin' }}</p>
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">{{ $authUser->roles->first()->name ?? 'Super Admin' }}</p>
                         </div>
                     </div>
 
@@ -98,7 +98,7 @@
             {{-- TAB: KEAMANAN --}}
             <div x-show="tab === 'keamanan'" class="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 p-10 space-y-8" x-cloak>
                 <h2 class="text-2xl font-black text-slate-800">Ubah Kata Sandi</h2>
-                <form method="POST" action="{{ route('admin.pengaturan.password') }}" class="max-w-md space-y-6">
+                <form method="POST" action="{{ route('super-admin.profil.password') }}" class="max-w-md space-y-6">
                     @csrf
                     @method('PUT')
                     <div class="space-y-1.5">
@@ -119,9 +119,8 @@
         </div>
     </div>
 
-@push('modals')
     {{-- ================= MODAL EDIT PROFIL ================= --}}
-    <div id="modalEditProfil" class="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-all duration-300 hidden">
+    <div id="modalEditProfil" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-all duration-300 hidden">
         <div class="bg-white w-full max-w-xl rounded-[2.5rem] shadow-2xl overflow-hidden transform transition-all duration-300 scale-95 translate-y-8">
 
             <div class="px-10 py-8 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
@@ -137,7 +136,7 @@
             </div>
 
             <div class="p-10">
-                <form method="POST" action="{{ route('admin.pengaturan.profile') }}" class="space-y-6">
+                <form method="POST" action="{{ route('super-admin.profil.update') }}" class="space-y-6">
                     @csrf
                     @method('PUT')
                     <div class="space-y-1.5">
@@ -163,7 +162,6 @@
             </div>
         </div>
     </div>
-@endpush
 </div>
 
 <script>

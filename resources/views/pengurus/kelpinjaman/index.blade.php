@@ -307,7 +307,7 @@
                 <div class="space-y-2">
                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Pilih Anggota</label>
                     <select name="user_id" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all cursor-pointer">
-                        @foreach(\App\Models\User::role('anggota')->get() as $u)
+                        @foreach($anggota as $u)
                         <option value="{{ $u->id }}">{{ $u->name }} - {{ $u->email }}</option>
                         @endforeach
                     </select>
@@ -326,7 +326,7 @@
                 </div>
                 <div class="space-y-2">
                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Bunga (%)</label>
-                    <input type="number" name="interest_rate" step="0.1" value="{{ \App\Models\Organization::first()?->bunga_rate ?? 0.8 }}" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all">
+                    <input type="number" name="interest_rate" step="0.1" value="{{ $organization?->bunga_rate ?? 0.8 }}" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all">
                 </div>
                 <div class="md:col-span-2 space-y-2">
                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tujuan Pinjaman</label>

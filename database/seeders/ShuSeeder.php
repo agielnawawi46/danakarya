@@ -19,6 +19,7 @@ class ShuSeeder extends Seeder
             $distributedAmount = $totalAmount * 0.85;
 
             $shu = Shu::create([
+                'organization_id' => 1,
                 'year' => $year,
                 'total_income' => $totalAmount + fake()->numberBetween(1000000, 5000000),
                 'total_expenses' => fake()->numberBetween(1000000, 5000000),
@@ -32,6 +33,7 @@ class ShuSeeder extends Seeder
             $perMember = round($distributedAmount / max(1, $users->count()), 2);
             foreach ($users as $user) {
                 ShuMember::create([
+                    'organization_id' => 1,
                     'shu_id' => $shu->id,
                     'user_id' => $user->id,
                     'amount' => fake()->randomFloat(2, 50000, 2000000),

@@ -35,9 +35,18 @@
             <a href="#fitur" class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-500 hover:text-slate-900 transition-colors">Fitur</a>
             <a href="#tentang" class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-500 hover:text-slate-900 transition-colors">Tentang</a>
             <a href="#kontak" class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-500 hover:text-slate-900 transition-colors">Kontak</a>
-            <a href="{{ route('login') }}" class="px-6 py-3 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-600 transition-all shadow-lg shadow-slate-200">
-                Masuk
-            </a>
+            @auth
+                <form method="POST" action="{{ route('logout') }}" class="inline">
+                    @csrf
+                    <button type="submit" class="px-6 py-3 border border-slate-200 text-slate-600 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all">
+                        Keluar
+                    </button>
+                </form>
+            @else
+                <a href="{{ route('login') }}" class="px-6 py-3 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-600 transition-all shadow-lg shadow-slate-200">
+                    Masuk
+                </a>
+            @endauth
         </div>
         <button @click="mobileOpen = !mobileOpen" class="md:hidden p-2 text-slate-600">
             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -49,7 +58,14 @@
         <a href="#fitur" @click="mobileOpen = false" class="block px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 rounded-xl">Fitur</a>
         <a href="#tentang" @click="mobileOpen = false" class="block px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 rounded-xl">Tentang</a>
         <a href="#kontak" @click="mobileOpen = false" class="block px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 rounded-xl">Kontak</a>
-        <a href="{{ route('login') }}" class="block px-4 py-3 text-xs font-black uppercase tracking-widest text-white bg-slate-900 rounded-xl text-center">Masuk</a>
+        @auth
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="w-full block px-4 py-3 text-xs font-black uppercase tracking-widest text-slate-600 border border-slate-200 rounded-xl text-center hover:bg-slate-50">Keluar</button>
+            </form>
+        @else
+            <a href="{{ route('login') }}" class="block px-4 py-3 text-xs font-black uppercase tracking-widest text-white bg-slate-900 rounded-xl text-center">Masuk</a>
+        @endauth
     </div>
 </header>
 

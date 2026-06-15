@@ -15,36 +15,41 @@ class RolePermissionSeeder extends Seeder
 
         $permissions = [
             // Admin
-            'manage-organization', 'manage-users', 'manage-payrolls', 'view-monitoring', 'manage-settings',
+            'manage-organization', 'manage-users', 'manage-payrolls', 'manage-settings',
             // Anggota
             'view-savings', 'view-loans', 'view-installments', 'view-shu', 'manage-profile',
             // Pengurus
             'manage-savings-transactions', 'manage-loans', 'input-installments', 'view-daily-reports', 'view-monitoring-data',
             // Pengawas
             'audit-loans', 'audit-savings', 'view-members-data', 'view-installment-recaps', 'view-shu-reports',
+            // Accounting
+            'manage-coa', 'manage-journal', 'view-buku-besar', 'view-neraca-saldo', 'view-laba-rugi',
         ];
 
         foreach ($permissions as $permission) {
-            Permission::create(['name' => $permission]);
+            Permission::findOrCreate($permission);
         }
 
-        $superAdmin = Role::create(['name' => 'super_admin']);
+        $superAdmin = Role::findOrCreate('super_admin');
         $superAdmin->givePermissionTo(Permission::all());
 
-        $admin = Role::create(['name' => 'admin']);
-        $admin->givePermissionTo(Permission::all());
+        $admin = Role::findOrCreate('admin');
+        $admin->givePermissionTo([
+            'manage-organization', 'manage-users', 'manage-payrolls', 'manage-settings',
+        ]);
 
-        $anggota = Role::create(['name' => 'anggota']);
+        $anggota = Role::findOrCreate('anggota');
         $anggota->givePermissionTo([
             'view-savings', 'view-loans', 'view-installments', 'view-shu', 'manage-profile',
         ]);
 
-        $pengurus = Role::create(['name' => 'pengurus']);
+        $pengurus = Role::findOrCreate('pengurus');
         $pengurus->givePermissionTo([
             'manage-savings-transactions', 'manage-loans', 'input-installments', 'view-daily-reports', 'view-monitoring-data',
+            'manage-coa', 'manage-journal', 'view-buku-besar', 'view-neraca-saldo', 'view-laba-rugi',
         ]);
 
-        $pengawas = Role::create(['name' => 'pengawas']);
+        $pengawas = Role::findOrCreate('pengawas');
         $pengawas->givePermissionTo([
             'audit-loans', 'audit-savings', 'view-members-data', 'view-installment-recaps', 'view-shu-reports',
         ]);

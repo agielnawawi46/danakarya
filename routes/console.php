@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('app:auto-wajib-deduction')->dailyAt('09:00');
 Schedule::command('app:send-wajib-reminder')->dailyAt('08:00');
+Schedule::command('app:process-payroll')->monthlyOn(25, '10:00');

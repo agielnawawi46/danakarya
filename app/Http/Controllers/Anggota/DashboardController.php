@@ -15,7 +15,7 @@ class DashboardController extends Controller
     public function index(): View
     {
         $user = auth()->user();
-        $organization = Organization::first();
+        $organization = auth()->user()->organization;
 
         $pokokAmount = $organization?->pokok_amount ?? 0;
         $wajibAmount = $organization?->wajib_amount ?? 0;
@@ -47,6 +47,16 @@ class DashboardController extends Controller
         $jatuhTempo = null;
 
         if ($pinjamanAktif) {
+            $totals = Installment::where('loan_id', $pinjamanAktif->id)
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END), 0) as sisa,
+                    COALESCE(SUM(CASE WHEN status='pending' THEN amount ELSE 0 END), 0) as sisa_hutang
+                ")
+                ->first();
+
+            $sisaAngsuran = $totals->sisa ?? 0;
+            $totalPinjaman = $pinjamanAktif->amount;
+
             $angsuran = Installment::where('loan_id', $pinjamanAktif->id)
                 ->where('status', 'pending')
                 ->orderBy('installment_number')
@@ -54,10 +64,6 @@ class DashboardController extends Controller
 
             $tagihanBulanIni = $angsuran?->amount ?? 0;
             $jatuhTempo = $angsuran?->due_date;
-            $sisaAngsuran = Installment::where('loan_id', $pinjamanAktif->id)
-                ->where('status', 'pending')
-                ->count();
-            $totalPinjaman = $pinjamanAktif->amount;
         }
 
         $bankName = $organization?->bank_name;
@@ -65,7 +71,7 @@ class DashboardController extends Controller
         $bankAccountNumber = $organization?->bank_account_number;
 
         $riwayatTransaksi = Installment::where('status', 'paid')
-            ->whereIn('loan_id', Loan::where('user_id', $user->id)->pluck('id'))
+            ->whereIn('loan_id', Loan::where('user_id', $user->id)->select('id'))
             ->latest()
             ->take(5)
             ->get();

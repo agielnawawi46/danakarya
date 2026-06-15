@@ -16,57 +16,70 @@ class AutoWajibDeduction extends Command
 
     public function handle()
     {
-        $org = Organization::first();
+        $totalProcessed = 0;
 
-        if (! $org) {
-            $this->error('Organisasi belum dikonfigurasi.');
+        Organization::chunk(50, function ($organizations) use (&$totalProcessed) {
+            foreach ($organizations as $org) {
+                if ($org->payment_method !== 'Potong Gaji') {
+                    $this->info("{$org->name}: Metode pembayaran bukan Potong Gaji. Lewati.");
+                    continue;
+                }
 
-            return 1;
-        }
+                $wajibAmount = $org->wajib_amount;
+                $tagihanDay = (int) $org->tgl_tagihan;
 
-        if ($org->payment_method !== 'Potong Gaji') {
-            $this->info('Metode pembayaran bukan Potong Gaji. Lewati.');
+                $today = now()->day;
+                if ($today !== $tagihanDay) {
+                    $this->info("{$org->name}: Hari ini bukan tanggal tagihan (tgl {$tagihanDay}). Lewati.");
+                    continue;
+                }
 
-            return 0;
-        }
+                Saving::unsetEventDispatcher();
 
-        $wajibAmount = $org->wajib_amount;
-        $tagihanDay = (int) $org->tgl_tagihan;
+                $count = 0;
+                User::role('anggota')
+                    ->where('status', 'active')
+                    ->where('organization_id', $org->id)
+                    ->chunk(100, function ($anggota) use ($org, $wajibAmount, &$count) {
+                        $transactions = [];
 
-        $today = now()->day;
-        if ($today !== $tagihanDay) {
-            $this->info("Hari ini bukan tanggal tagihan (tgl {$tagihanDay}). Lewati.");
+                        foreach ($anggota as $user) {
+                            $saving = Saving::firstOrCreate(
+                                ['user_id' => $user->id, 'type' => 'wajib', 'organization_id' => $org->id],
+                                ['balance' => 0, 'organization_id' => $org->id]
+                            );
 
-            return 0;
-        }
+                            $saving->increment('balance', $wajibAmount);
 
-        $anggota = User::role('anggota')->where('status', 'active')->get();
+                            $transactions[] = [
+                                'organization_id' => $org->id,
+                                'saving_id' => $saving->id,
+                                'user_id' => $user->id,
+                                'type' => 'setor',
+                                'amount' => $wajibAmount,
+                                'description' => 'Simpanan wajib otomatis bulan ' . now()->translatedFormat('F Y'),
+                                'transaction_date' => now(),
+                                'status' => 'approved',
+                                'payment_method' => 'potong_gaji',
+                                'verified_at' => now(),
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ];
 
-        $count = 0;
-        foreach ($anggota as $user) {
-            $saving = Saving::firstOrCreate(
-                ['user_id' => $user->id, 'type' => 'wajib'],
-                ['balance' => 0]
-            );
+                            $count++;
+                        }
 
-            $saving->increment('balance', $wajibAmount);
+                        SavingsTransaction::insert($transactions);
+                    });
 
-            SavingsTransaction::create([
-                'saving_id' => $saving->id,
-                'user_id' => $user->id,
-                'type' => 'setor',
-                'amount' => $wajibAmount,
-                'description' => 'Simpanan wajib otomatis bulan '.now()->translatedFormat('F Y'),
-                'transaction_date' => now(),
-                'status' => 'approved',
-                'payment_method' => 'potong_gaji',
-                'verified_at' => now(),
-            ]);
+                Saving::setEventDispatcher(app('events'));
 
-            $count++;
-        }
+                $this->info("{$org->name}: Berhasil memproses simpanan wajib untuk {$count} anggota.");
+                $totalProcessed += $count;
+            }
+        });
 
-        $this->info("Berhasil memproses simpanan wajib untuk {$count} anggota.");
+        $this->info("Selesai. Total anggota diproses: {$totalProcessed}.");
 
         return 0;
     }

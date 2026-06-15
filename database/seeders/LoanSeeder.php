@@ -30,6 +30,7 @@ class LoanSeeder extends Seeder
             $status = $statuses[$index % count($statuses)];
 
             $loan = Loan::create([
+                'organization_id' => 1,
                 'loan_number' => 'LN-'.str_pad((string) ($index + 1), 5, '0', STR_PAD_LEFT),
                 'user_id' => $user->id,
                 'amount' => $amount,
@@ -54,10 +55,11 @@ class LoanSeeder extends Seeder
             if (in_array($status, ['active', 'paid'])) {
                 $paidInstallments = $status === 'paid' ? $tenure : fake()->numberBetween(1, max(1, $tenure - 2));
                 for ($i = 1; $i <= $tenure; $i++) {
-                    $dueDate = $loan->approved_at->copy()->addMonths($i - 1);
+                    $dueDate = ($loan->approved_at ?? now())->copy()->addMonths($i - 1);
                     $isPaid = $i <= $paidInstallments;
 
                     Installment::create([
+                        'organization_id' => 1,
                         'loan_id' => $loan->id,
                         'installment_number' => $i,
                         'amount' => round($monthlyPayment, 2),

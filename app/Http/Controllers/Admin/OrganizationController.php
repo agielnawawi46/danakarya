@@ -13,12 +13,14 @@ class OrganizationController extends Controller
 {
     public function index(): View
     {
-        $org = Organization::first();
+        $org = auth()->user()->organization;
 
         $organisasi = $org ? [
             'nama' => $org->name,
             'perusahaan' => $org->company_name,
             'email' => $org->email,
+            'phone' => $org->phone,
+            'website' => $org->website,
             'alamat' => $org->address,
             'pokok' => $org->pokok_amount,
             'wajib' => $org->wajib_amount,
@@ -43,6 +45,7 @@ class OrganizationController extends Controller
             'shu_social_allocation' => $org->shu_social_allocation,
         ] : [
             'nama' => null, 'perusahaan' => null, 'email' => null,
+            'phone' => null, 'website' => null,
             'alamat' => null, 'pokok' => null, 'wajib' => null,
             'bunga' => null, 'metode' => null, 'payment_method' => null,
             'tgl_tagihan' => null, 'bank_name' => null, 'bank_account_name' => null,
@@ -97,10 +100,13 @@ class OrganizationController extends Controller
                 ->withInput();
         }
 
-        $org = Organization::first();
+        $org = $request->user()->organization;
 
-        Organization::updateOrCreate(
-            ['id' => 1],
+        if (! $org) {
+            return back()->with('error', 'Organisasi tidak ditemukan.');
+        }
+
+        $org->update(
             [
                 'name' => $validated['nama'] ?? $org?->name,
                 'company_name' => $validated['perusahaan'] ?? $org?->company_name,
@@ -128,17 +134,20 @@ class OrganizationController extends Controller
                 'shu_savings_allocation' => $validated['shu_savings_allocation'] ?? $org?->shu_savings_allocation,
                 'shu_loan_allocation' => $validated['shu_loan_allocation'] ?? $org?->shu_loan_allocation,
                 'shu_reserve_allocation' => $validated['shu_reserve_allocation'] ?? $org?->shu_reserve_allocation,
-                'shu_social_allocation' => $validated['shu_social_allocation'] ?? $org?->shu_social_allocation,
+                'shu_social_allocation' => $validated['shu_social_allocation'] ?? $org->shu_social_allocation,
             ]
         );
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'update_organization',
             'description' => 'Memperbarui aturan dan prosedur organisasi',
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
+
+        \Illuminate\Support\Facades\Cache::forget("organization_{$org->id}");
 
         return redirect()->route('admin.organisasi.index')
             ->with('success', 'Aturan organisasi berhasil diperbarui!');

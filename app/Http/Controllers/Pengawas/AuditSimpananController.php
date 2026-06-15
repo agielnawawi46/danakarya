@@ -11,29 +11,30 @@ class AuditSimpananController extends Controller
 {
     public function index(): View
     {
-        $totalKasSimpanan = Saving::sum('balance');
+        $kategoriSimpanan = Saving::selectRaw("SUM(CASE WHEN type='pokok' THEN balance ELSE 0 END) as pokok, SUM(CASE WHEN type='wajib' THEN balance ELSE 0 END) as wajib, SUM(CASE WHEN type='sukarela' THEN balance ELSE 0 END) as sukarela, SUM(balance) as total")
+            ->first();
 
-        $kategoriSimpanan = [
-            ['name' => 'Simpanan Pokok', 'total' => Saving::where('type', 'pokok')->sum('balance')],
-            ['name' => 'Simpanan Wajib', 'total' => Saving::where('type', 'wajib')->sum('balance')],
-            ['name' => 'Simpanan Sukarela', 'total' => Saving::where('type', 'sukarela')->sum('balance')],
+        $totalKasSimpanan = $kategoriSimpanan->total ?? 0;
+
+        $kategoriList = [
+            ['name' => 'Simpanan Pokok', 'total' => $kategoriSimpanan->pokok ?? 0],
+            ['name' => 'Simpanan Wajib', 'total' => $kategoriSimpanan->wajib ?? 0],
+            ['name' => 'Simpanan Sukarela', 'total' => $kategoriSimpanan->sukarela ?? 0],
         ];
 
-        $logMutasi = SavingsTransaction::with('saving.user')
+        $logMutasi = SavingsTransaction::with('savingAccount.user')
             ->latest()
             ->take(50)
             ->get()
-            ->map(function ($trx) {
-                return [
-                    'anggota' => $trx->user->name ?? $trx->saving?->user?->name ?? '-',
-                    'jenis' => $trx->saving?->type ?? '-',
-                    'nominal' => $trx->amount,
-                    'audit_status' => 'Terverifikasi',
-                ];
-            });
+            ->map(fn($trx) => [
+                'anggota' => $trx->user->name ?? $trx->savingAccount?->user?->name ?? '-',
+                'jenis' => $trx->savingAccount?->type ?? '-',
+                'nominal' => $trx->amount,
+                'audit_status' => 'Terverifikasi',
+            ]);
 
         return view('pengawas.audsimpanan.index', compact(
-            'totalKasSimpanan', 'kategoriSimpanan', 'logMutasi'
+            'totalKasSimpanan', 'kategoriList', 'logMutasi'
         ));
     }
 }

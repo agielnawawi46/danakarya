@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\Organization;
 use App\Models\Payroll;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -15,89 +14,117 @@ class PayrollController extends Controller
 {
     public function index(): View
     {
-        $payrolls = Payroll::with('user.roles')
+        $org = auth()->user()->organization;
+
+        $payrolls = Payroll::with('user')
             ->orderBy('period_year', 'desc')
             ->orderBy('period_month', 'desc')
-            ->get();
+            ->orderBy('created_at', 'desc')
+            ->paginate(50);
 
-        $org = Organization::first();
-        $organisasi = $org ? [
-            'nama' => $org->name,
-            'perusahaan' => $org->company_name,
-            'email' => $org->email,
-            'alamat' => $org->address,
-            'pokok' => $org->pokok_amount,
-            'wajib' => $org->wajib_amount,
-            'bunga' => $org->bunga_rate,
-            'metode' => $org->metode,
-            'payment_method' => $org->payment_method,
-            'tgl_tagihan' => $org->tgl_tagihan,
-        ] : ['wajib' => 100000];
+        $totalPengeluaran = Payroll::where('status', 'paid')->sum('net_salary');
+        $totalPotongan = Payroll::where('status', 'paid')->sum('wajib_deduction');
+        $totalProcessed = Payroll::where('status', 'processed')->sum('net_salary');
+        $totalPending = Payroll::where('status', 'pending')->count();
 
-        $employees = User::with('roles')
+        $anggota = User::where('organization_id', $org->id)
+            ->where('status', 'active')
             ->role('anggota')
-            ->orderBy('name')
-            ->get()
-            ->map(fn ($user) => [
+            ->get(['id', 'name', 'base_salary']);
+
+        $currentMonth = now()->month;
+        $currentYear = now()->year;
+
+        $sudahDiproses = Payroll::where('organization_id', $org->id)
+            ->where('period_month', $currentMonth)
+            ->where('period_year', $currentYear)
+            ->exists();
+
+        $previewAnggota = $anggota->map(function ($user) use ($org, $currentMonth, $currentYear) {
+            $alreadyProcessed = Payroll::where('organization_id', $org->id)
+                ->where('user_id', $user->id)
+                ->where('period_month', $currentMonth)
+                ->where('period_year', $currentYear)
+                ->exists();
+
+            $baseSalary = $user->base_salary ?? 3500000;
+            $wajibDeduction = $org->wajib_amount ?? 50000;
+
+            return [
                 'id' => $user->id,
                 'name' => $user->name,
-                'role' => $user->roles->first()?->name ?? '',
-                'base_salary' => $user->base_salary ? (int) $user->base_salary : 3500000,
-            ]);
-
-        $totalPengeluaran = $payrolls->where('status', 'paid')->sum('net_salary');
-        $totalPotongan = $payrolls->where('status', 'paid')->sum('wajib_deduction');
+                'base_salary' => $baseSalary,
+                'wajib_deduction' => $wajibDeduction,
+                'net_salary' => max(0, $baseSalary - $wajibDeduction),
+                'already_processed' => $alreadyProcessed,
+            ];
+        })->toArray();
 
         return view('admin.penggajian.index', compact(
-            'payrolls', 'employees', 'organisasi', 'totalPengeluaran', 'totalPotongan'
+            'payrolls',
+            'totalPengeluaran',
+            'totalPotongan',
+            'totalProcessed',
+            'totalPending',
+            'previewAnggota',
+            'sudahDiproses',
+            'org',
         ));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function batchProcess(Request $request): RedirectResponse
     {
-        $request->validate([
-            'karyawan_id' => 'required|exists:users,id',
-            'gaji_pokok' => 'required|numeric|min:0',
-            'potongan_simpanan' => 'required|numeric|min:0',
-            'gaji_bersih' => 'required|numeric|min:0',
-        ]);
+        $org = $request->user()->organization;
+        $periodMonth = now()->month;
+        $periodYear = now()->year;
+        $count = 0;
 
-        $periodMonth = now()->format('n');
-        $periodYear = now()->format('Y');
+        $members = User::where('organization_id', $org->id)
+            ->where('status', 'active')
+            ->role('anggota')
+            ->get();
 
-        $exists = Payroll::where('user_id', $request->karyawan_id)
-            ->where('period_month', $periodMonth)
-            ->where('period_year', $periodYear)
-            ->exists();
+        foreach ($members as $member) {
+            $exists = Payroll::where('organization_id', $org->id)
+                ->where('user_id', $member->id)
+                ->where('period_month', $periodMonth)
+                ->where('period_year', $periodYear)
+                ->exists();
 
-        if ($exists) {
-            return redirect()->route('admin.penggajian')
-                ->with('error', 'Karyawan ini sudah memiliki data penggajian untuk periode ini.');
+            if ($exists) {
+                continue;
+            }
+
+            $baseSalary = $member->base_salary ?? 3500000;
+            $wajibDeduction = $org->wajib_amount ?? 50000;
+
+            Payroll::create([
+                'organization_id' => $org->id,
+                'user_id' => $member->id,
+                'period_month' => $periodMonth,
+                'period_year' => $periodYear,
+                'base_salary' => $baseSalary,
+                'allowance' => 0,
+                'wajib_deduction' => $wajibDeduction,
+                'other_deduction' => 0,
+                'net_salary' => max(0, $baseSalary - $wajibDeduction),
+                'status' => 'processed',
+                'processed_at' => now(),
+            ]);
+
+            $count++;
         }
 
-        Payroll::create([
-            'user_id' => $request->karyawan_id,
-            'period_month' => $periodMonth,
-            'period_year' => $periodYear,
-            'base_salary' => $request->gaji_pokok,
-            'allowance' => 0,
-            'wajib_deduction' => $request->potongan_simpanan,
-            'other_deduction' => 0,
-            'net_salary' => $request->gaji_bersih,
-            'status' => 'processed',
-        ]);
-
-        $user = User::find($request->karyawan_id);
-
         ActivityLog::create([
+            'organization_id' => $org->id,
             'user_id' => $request->user()->id,
-            'action' => 'process_payroll',
-            'description' => "Memproses penggajian untuk {$user->name} periode {$periodMonth}/{$periodYear}",
+            'action' => 'batch_process_payroll',
+            'description' => "Batch proses payroll {$count} anggota periode {$periodMonth}/{$periodYear}",
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
         return redirect()->route('admin.penggajian')
-            ->with('success', "Penggajian untuk {$user->name} periode {$periodMonth}/{$periodYear} berhasil diproses!");
+            ->with('success', "Payroll berhasil diproses untuk {$count} anggota.");
     }
 }

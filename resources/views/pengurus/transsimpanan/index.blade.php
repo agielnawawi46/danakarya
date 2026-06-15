@@ -220,7 +220,7 @@
                           selectedMember: null,
                           selectedMemberId: '',
                           showDropdown: false,
-                          paymentMethod: '{{ $organization?->payment_method ?? 'Transfer Manual' }}',
+                          paymentMethod: 'Potong Gaji',
                           anggota: window._ANGGOTA || [],
                           get filteredAnggota() {
                               if (!this.searchQuery || this.searchQuery.length < 1) return [];
@@ -273,9 +273,7 @@
                         <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 block">Tipe Simpanan</label>
                         <select name="type" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all" required>
                             <option value="">Pilih Tipe</option>
-                            <template x-if="paymentMethod === 'Transfer Manual'">
-                                <option value="wajib">Simpanan Wajib</option>
-                            </template>
+                            <option value="wajib">Simpanan Wajib</option>
                             <option value="sukarela">Simpanan Sukarela</option>
                         </select>
                     </div>
@@ -299,7 +297,7 @@
     </div>
 
 <script>
-    window._ANGGOTA = @json(\App\Models\User::role('anggota')->orderBy('name')->get(['id', 'name', 'member_code']));
+    window._ANGGOTA = @json($anggota);
 </script>
 
 <script>

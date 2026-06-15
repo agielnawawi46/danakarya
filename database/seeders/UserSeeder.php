@@ -10,6 +10,18 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        $superAdmin = User::create([
+            'name' => 'Super Administrator',
+            'email' => 'superadmin@koperasi.test',
+            'password' => Hash::make('password'),
+            'member_code' => 'SPA-001',
+            'phone' => '081234567890',
+            'status' => 'active',
+            'join_date' => now()->subYears(3),
+            'organization_id' => 1,
+        ]);
+        $superAdmin->assignRole('super_admin');
+
         $admin = User::create([
             'name' => 'Administrator',
             'email' => 'admin@koperasi.test',
@@ -18,6 +30,7 @@ class UserSeeder extends Seeder
             'phone' => '081234567890',
             'status' => 'active',
             'join_date' => now()->subYears(3),
+            'organization_id' => 1,
         ]);
         $admin->assignRole('admin');
 
@@ -35,6 +48,7 @@ class UserSeeder extends Seeder
                 'phone' => fake()->phoneNumber(),
                 'status' => 'active',
                 'join_date' => now()->subYears(2),
+                'organization_id' => 1,
             ]);
             $user->assignRole($data['role']);
         }
@@ -53,6 +67,7 @@ class UserSeeder extends Seeder
                 'phone' => fake()->phoneNumber(),
                 'status' => 'active',
                 'join_date' => now()->subYears(2),
+                'organization_id' => 1,
             ]);
             $user->assignRole('pengawas');
         }
@@ -76,6 +91,7 @@ class UserSeeder extends Seeder
                 'nik' => fake()->numerify('################'),
                 'status' => fake()->randomElement(['active', 'active', 'active', 'inactive']),
                 'join_date' => fake()->dateTimeBetween('-5 years', '-1 month'),
+                'organization_id' => 1,
             ]);
             $user->assignRole('anggota');
         }

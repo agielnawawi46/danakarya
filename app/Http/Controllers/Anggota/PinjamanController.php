@@ -31,9 +31,18 @@ class PinjamanController extends Controller
         $estimasiBulanan = 0;
 
         if ($pinjamanAktif) {
-            $totalAngsuran = Installment::where('loan_id', $pinjamanAktif->id)->count();
-            $terbayar = Installment::where('loan_id', $pinjamanAktif->id)->where('status', 'paid')->count();
+            $totals = Installment::where('loan_id', $pinjamanAktif->id)
+                ->selectRaw("
+                    COUNT(*) as total,
+                    SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) as terbayar,
+                    SUM(CASE WHEN status='pending' THEN amount ELSE 0 END) as sisa_hutang
+                ")
+                ->first();
+
+            $terbayar = $totals->terbayar ?? 0;
+            $totalAngsuran = $totals->total ?? 0;
             $sisaAngsuran = $totalAngsuran - $terbayar;
+            $sisaHutang = $totals->sisa_hutang ?? 0;
             $progressPercent = $totalAngsuran > 0 ? round(($terbayar / $totalAngsuran) * 100) : 0;
 
             $angsuranBerikutnya = Installment::where('loan_id', $pinjamanAktif->id)
@@ -48,16 +57,12 @@ class PinjamanController extends Controller
                 $jasa = $angsuranBerikutnya->interest;
             }
 
-            $sisaHutang = Installment::where('loan_id', $pinjamanAktif->id)
-                ->where('status', 'pending')
-                ->sum('amount');
-
             $estimasiBulanan = $pinjamanAktif->monthly_payment;
         }
 
         $riwayatPinjaman = Loan::where('user_id', $user->id)
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->paginate(20);
 
         return view('anggota.pinjaman.index', compact(
             'sisaHutang', 'sisaAngsuran', 'progressPercent',
@@ -76,10 +81,9 @@ class PinjamanController extends Controller
         ]);
 
         $user = Auth::user();
-        $organization = Organization::first();
+        $organization = auth()->user()->organization;
         $bungaRate = $organization?->bunga_rate ?? 0.8;
 
-        // Rule: existing active loan check
         $activeLoan = Loan::where('user_id', $user->id)
             ->whereIn('status', ['pending', 'approved', 'ready_for_disbursement', 'active'])
             ->exists();
@@ -87,12 +91,10 @@ class PinjamanController extends Controller
             return back()->with('error', 'Anda masih memiliki pinjaman yang belum diselesaikan.')->withInput();
         }
 
-        // Rule 1: active member check
         if ($organization->require_active_member && $user->status !== 'active') {
             return back()->with('error', 'Hanya anggota aktif yang dapat mengajukan pinjaman.')->withInput();
         }
 
-        // Rule 2: max loan amount check
         $memberSavings = Saving::where('user_id', $user->id)->sum('balance');
         $maxLoanBySavings = $memberSavings * ($organization->max_loan_percentage / 100);
         $maxLoanAmount = $organization->max_loan_amount > 0
@@ -103,7 +105,6 @@ class PinjamanController extends Controller
             return back()->with('error', "Jumlah pinjaman melebihi batas maksimum ({$formatted}).")->withInput();
         }
 
-        // Rule 3: max tenor check
         if ($request->tenure_months > $organization->max_tenor) {
             return back()->with('error', 'Tenor pinjaman melebihi batas maksimum ' . $organization->max_tenor . ' bulan.')->withInput();
         }
@@ -112,7 +113,6 @@ class PinjamanController extends Controller
         $totalPayment = $request->amount + $totalBunga;
         $monthlyPayment = $totalPayment / $request->tenure_months;
 
-        // Rule 4: monthly installment vs salary deduction limit check
         $maxInstallment = $user->base_salary * ($organization->max_salary_deduction / 100);
         if ($monthlyPayment > $maxInstallment) {
             $formatted = 'Rp ' . number_format($maxInstallment, 0, ',', '.');
@@ -120,7 +120,7 @@ class PinjamanController extends Controller
         }
 
         $loan = Loan::create([
-            'loan_number' => 'PJM-'.now()->format('Ymd').'-'.str_pad((string) (Loan::max('id') + 1), 4, '0', STR_PAD_LEFT),
+            'loan_number' => 'PJM-' . now()->format('Ymd') . '-' . str_pad((string) (Loan::max('id') + 1), 4, '0', STR_PAD_LEFT),
             'user_id' => $user->id,
             'amount' => $request->amount,
             'interest_rate' => $bungaRate,

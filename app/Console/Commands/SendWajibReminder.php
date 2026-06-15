@@ -15,46 +15,55 @@ class SendWajibReminder extends Command
 
     public function handle()
     {
-        $org = Organization::first();
+        $organizations = Organization::cursor();
 
-        if (! $org) {
-            $this->error('Organisasi belum dikonfigurasi.');
+        $totalSent = 0;
 
-            return 1;
+        foreach ($organizations as $org) {
+            if ($org->payment_method !== 'Transfer Manual') {
+                $this->info("{$org->name}: Metode pembayaran bukan Transfer Manual. Lewati.");
+                continue;
+            }
+
+            $wajibAmount = $org->wajib_amount;
+            $tagihanDay = (int) $org->tgl_tagihan;
+
+            $today = now()->day;
+            if ($today !== $tagihanDay) {
+                $this->info("{$org->name}: Hari ini bukan tanggal tagihan (tgl {$tagihanDay}). Lewati.");
+                continue;
+            }
+
+            $count = 0;
+            User::role('anggota')
+                ->where('status', 'active')
+                ->where('organization_id', $org->id)
+                ->chunk(100, function ($anggota) use ($org, $wajibAmount, $tagihanDay, &$count) {
+                    $logs = [];
+
+                    foreach ($anggota as $user) {
+                        $logs[] = [
+                            'organization_id' => $org->id,
+                            'user_id' => $user->id,
+                            'action' => 'wajib_reminder',
+                            'description' => 'Pengingat: Simpanan wajib Rp ' . number_format($wajibAmount) . ' bulan ' . now()->translatedFormat('F Y') . " harus dibayar sebelum tgl {$tagihanDay}",
+                            'ip_address' => 'system',
+                            'user_agent' => 'System Scheduler',
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ];
+
+                        $count++;
+                    }
+
+                    ActivityLog::insert($logs);
+                });
+
+            $this->info("{$org->name}: Pengingat simpanan wajib dikirim untuk {$count} anggota.");
+            $totalSent += $count;
         }
 
-        if ($org->payment_method !== 'Transfer Manual') {
-            $this->info('Metode pembayaran bukan Transfer Manual. Lewati.');
-
-            return 0;
-        }
-
-        $wajibAmount = $org->wajib_amount;
-        $tagihanDay = (int) $org->tgl_tagihan;
-
-        $today = now()->day;
-        if ($today !== $tagihanDay) {
-            $this->info("Hari ini bukan tanggal tagihan (tgl {$tagihanDay}). Lewati.");
-
-            return 0;
-        }
-
-        $anggota = User::role('anggota')->where('status', 'active')->get();
-
-        $count = 0;
-        foreach ($anggota as $user) {
-            ActivityLog::create([
-                'user_id' => $user->id,
-                'action' => 'wajib_reminder',
-                'description' => 'Pengingat: Simpanan wajib Rp '.number_format($wajibAmount).' bulan '.now()->translatedFormat('F Y')." harus dibayar sebelum tgl {$tagihanDay}",
-                'ip_address' => 'system',
-                'user_agent' => 'System Scheduler',
-            ]);
-
-            $count++;
-        }
-
-        $this->info("Pengingat simpanan wajib dikirim untuk {$count} anggota.");
+        $this->info("Selesai. Total pengingat terkirim: {$totalSent}.");
 
         return 0;
     }

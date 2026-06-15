@@ -15,6 +15,7 @@ class SavingSeeder extends Seeder
 
         foreach ($users as $user) {
             $pokok = Saving::create([
+                'organization_id' => 1,
                 'user_id' => $user->id,
                 'type' => 'pokok',
                 'balance' => 500000,
@@ -22,6 +23,7 @@ class SavingSeeder extends Seeder
 
             $now = $user->join_date ?? now()->subMonths(12);
             SavingsTransaction::create([
+                'organization_id' => 1,
                 'saving_id' => $pokok->id,
                 'user_id' => $user->id,
                 'type' => 'setor',
@@ -35,6 +37,7 @@ class SavingSeeder extends Seeder
             $wajibBalance = $monthsSinceJoin * 100000;
 
             $wajib = Saving::create([
+                'organization_id' => 1,
                 'user_id' => $user->id,
                 'type' => 'wajib',
                 'balance' => $wajibBalance,
@@ -47,6 +50,7 @@ class SavingSeeder extends Seeder
                 }
 
                 SavingsTransaction::create([
+                    'organization_id' => 1,
                     'saving_id' => $wajib->id,
                     'user_id' => $user->id,
                     'type' => 'setor',
@@ -60,6 +64,7 @@ class SavingSeeder extends Seeder
             if (fake()->boolean(60)) {
                 $sukarelaBalance = fake()->numberBetween(100000, 2000000);
                 Saving::create([
+                    'organization_id' => 1,
                     'user_id' => $user->id,
                     'type' => 'sukarela',
                     'balance' => $sukarelaBalance,

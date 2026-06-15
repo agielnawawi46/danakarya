@@ -13,106 +13,104 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Role;
 
 class UserManagementController extends Controller
 {
     public function index(): View
     {
-        $roles = Role::all()->pluck('name');
-        $users = User::with('roles')->orderBy('created_at', 'desc')->get()->map(function ($user) {
-            return [
+        $users = User::with('roles')
+            ->whereHas('roles', fn($q) => $q->where('name', 'anggota'))
+            ->orderBy('created_at', 'desc')
+            ->paginate(20)
+            ->through(fn($user) => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->roles->first()?->name ?? 'N/A',
                 'status' => $user->status === 'active' ? 'aktif' : 'nonaktif',
                 'member_code' => $user->member_code,
-            ];
-        });
+            ]);
 
-        return view('admin.pengguna.index', compact('roles', 'users'));
+        return view('admin.pengguna.index', compact('users'));
     }
 
     public function getData()
     {
-        $roles = Role::all()->pluck('name');
-        $users = User::with('roles')->orderBy('created_at', 'desc')->get()->map(function ($user) {
-            return [
+        $users = User::with('roles')
+            ->whereHas('roles', fn($q) => $q->where('name', 'anggota'))
+            ->orderBy('created_at', 'desc')
+            ->paginate(20)
+            ->through(fn($user) => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->roles->first()?->name ?? 'N/A',
                 'status' => $user->status === 'active' ? 'aktif' : 'nonaktif',
                 'member_code' => $user->member_code,
-            ];
-        });
+            ]);
 
-        return response()->json(compact('roles', 'users'));
+        return response()->json(compact('users'));
     }
 
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:' . User::class],
             'password' => ['required', Rules\Password::defaults()],
-            'role' => ['required', 'string', 'exists:roles,name'],
         ]);
 
         $user = User::create([
+            'organization_id' => $request->user()->organization_id,
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'member_code' => strtoupper(substr($request->role, 0, 3)).'-'.str_pad((string) (User::max('id') + 1), 4, '0', STR_PAD_LEFT),
+            'member_code' => 'AGT-' . str_pad((string) (User::max('id') + 1), 4, '0', STR_PAD_LEFT),
             'status' => 'active',
             'join_date' => now(),
         ]);
 
-        $user->assignRole($request->role);
+        $user->assignRole('anggota');
 
-        // Auto-create simpanan pokok for new anggota
-        if ($request->role === 'anggota') {
-            $org = Organization::first();
-            $pokokAmount = $org?->pokok_amount ?? 500000;
+        $org = $request->user()->organization;
+        $pokokAmount = $org?->pokok_amount ?? 500000;
 
-            $saving = Saving::create([
-                'user_id' => $user->id,
-                'type' => 'pokok',
-                'balance' => $pokokAmount,
-            ]);
+        $saving = Saving::create([
+            'organization_id' => $request->user()->organization_id,
+            'user_id' => $user->id,
+            'type' => 'pokok',
+            'balance' => $pokokAmount,
+        ]);
 
-            SavingsTransaction::create([
-                'saving_id' => $saving->id,
-                'user_id' => $user->id,
-                'type' => 'setor',
-                'amount' => $pokokAmount,
-                'description' => 'Setoran awal simpanan pokok',
-                'transaction_date' => now(),
-                'status' => 'approved',
-                'payment_method' => 'otomatis',
-                'verified_at' => now(),
-            ]);
-        }
+        SavingsTransaction::create([
+            'organization_id' => $request->user()->organization_id,
+            'saving_id' => $saving->id,
+            'user_id' => $user->id,
+            'type' => 'setor',
+            'amount' => $pokokAmount,
+            'description' => 'Setoran awal simpanan pokok',
+            'transaction_date' => now(),
+            'status' => 'approved',
+            'payment_method' => 'otomatis',
+            'verified_at' => now(),
+        ]);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'create_user',
-            'description' => 'Membuat akun '.$request->role.': '.$request->email,
+            'description' => 'Membuat akun anggota: ' . $request->email,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
 
         return redirect()->route('admin.pengguna')
-            ->with('success', 'Akun '.$request->role.' berhasil dibuat!');
+            ->with('success', 'Akun anggota berhasil dibuat!');
     }
 
     public function update(Request $request, User $user): RedirectResponse
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class.',email,'.$user->id],
-            'role' => ['required', 'string', 'exists:roles,name'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:' . User::class . ',email,' . $user->id],
             'password' => ['nullable', Rules\Password::defaults()],
         ]);
 
@@ -126,12 +124,13 @@ class UserManagementController extends Controller
         }
 
         $user->update($data);
-        $user->syncRoles([$request->role]);
+        $user->syncRoles(['anggota']);
 
         ActivityLog::create([
+            'organization_id' => $request->user()->organization_id,
             'user_id' => $request->user()->id,
             'action' => 'update_user',
-            'description' => 'Memperbarui akun: '.$user->email,
+            'description' => 'Memperbarui akun: ' . $user->email,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
@@ -147,9 +146,10 @@ class UserManagementController extends Controller
         ]);
 
         ActivityLog::create([
+            'organization_id' => request()->user()->organization_id,
             'user_id' => request()->user()->id,
             'action' => 'toggle_user_status',
-            'description' => 'Mengubah status akun: '.$user->email.' menjadi '.$user->status,
+            'description' => 'Mengubah status akun: ' . $user->email . ' menjadi ' . $user->status,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
         ]);
@@ -160,17 +160,13 @@ class UserManagementController extends Controller
 
     public function destroy(User $user): RedirectResponse
     {
-        if ($user->hasRole('admin') && User::role('admin')->count() <= 1) {
-            return redirect()->route('admin.pengguna')
-                ->with('error', 'Tidak dapat menghapus admin terakhir!');
-        }
-
         $user->delete();
 
         ActivityLog::create([
+            'organization_id' => request()->user()->organization_id,
             'user_id' => request()->user()->id,
             'action' => 'delete_user',
-            'description' => 'Menghapus akun: '.$user->email,
+            'description' => 'Menghapus akun: ' . $user->email,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
         ]);

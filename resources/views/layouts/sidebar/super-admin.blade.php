@@ -24,6 +24,14 @@
             <span class="text-sm font-bold tracking-wide">Dashboard</span>
         </a>
 
+        <a href="{{ route('super-admin.profil') }}"
+           class="group flex items-center gap-4 px-5 py-3.5 rounded-2xl transition-all duration-300 {{ request()->routeIs('super-admin.profil') ? 'bg-blue-600 text-white shadow-xl shadow-blue-900/20' : 'text-slate-400 hover:bg-white/5 hover:text-white' }}">
+            <svg class="w-5 h-5 transition-transform duration-300 group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            <span class="text-sm font-bold tracking-wide">Profil</span>
+        </a>
+
     </nav>
 
     {{-- ================= LOGOUT ================= --}}

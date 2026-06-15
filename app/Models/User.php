@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Traits\Tenantable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -12,7 +14,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable;
+    use HasFactory, HasRoles, Notifiable, Tenantable;
 
     protected $fillable = [
         'name',
@@ -26,6 +28,7 @@ class User extends Authenticatable
         'join_date',
         'avatar',
         'base_salary',
+        'organization_id',
     ];
 
     protected $hidden = [
@@ -76,4 +79,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(ActivityLog::class);
     }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
 }

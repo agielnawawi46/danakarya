@@ -5,7 +5,7 @@
 @endsection
 
 @section('content')
-<div class="px-8 py-8 space-y-8" x-data="{ metodeWajib: 'Transfer Bank' }">
+<div class="px-8 py-8 space-y-8" x-data="{ metodeWajib: 'Bayar Langsung' }">
 
     @if(session('success'))
     <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-6 py-4 rounded-2xl text-sm font-bold flex items-center gap-3">
@@ -51,11 +51,9 @@
                     <button onclick="openSukarelaModal()" class="group flex items-center gap-2 px-5 py-3.5 bg-blue-600 text-white font-bold rounded-2xl shadow-xl shadow-blue-200 hover:bg-blue-700 transition-all active:scale-95">
                         Tambah Simpanan Sukarela
                     </button>
-                    @if($paymentMethod === 'Transfer Manual')
                     <button onclick="openWajibModal()" class="group flex items-center gap-2 px-5 py-3.5 bg-emerald-600 text-white font-bold rounded-2xl shadow-xl shadow-emerald-200 hover:bg-emerald-700 transition-all active:scale-95">
                         Bayar Simpanan Wajib
                     </button>
-                    @endif
                 </div>
             </div>
         </div>
@@ -266,42 +264,11 @@
                     <input type="hidden" name="type" value="wajib">
 
                     <div>
-                        <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Metode Pembayaran</label>
-                        <select name="metode" x-model="metodeWajib" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all">
-                            <option value="Transfer Bank">Transfer Bank (Langsung Terverifikasi)</option>
-                            <option value="Bayar Langsung">Bayar Langsung ke Pengurus</option>
-                        </select>
-                    </div>
-
-                    <div>
                         <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Nominal (Rp)</label>
                         <input type="number" name="nominal" value="{{ $wajibAmount }}" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all">
                     </div>
 
-                    <div x-show="metodeWajib === 'Transfer Bank'"
-                         x-transition:enter="transition ease-out duration-200"
-                         x-transition:enter-start="opacity-0 scale-95"
-                         x-transition:enter-end="opacity-100 scale-100">
-                        <div class="bg-blue-50 p-5 rounded-2xl border border-blue-100 space-y-3">
-                            <p class="text-[10px] font-black text-blue-700 uppercase tracking-widest">Transfer ke Rekening</p>
-                            <div class="bg-white rounded-xl px-4 py-3 space-y-2 text-sm">
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500 font-medium">Bank</span>
-                                    <span class="font-bold text-slate-800">{{ $bankName ?? 'Belum diatur' }}</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500 font-medium">Atas Nama</span>
-                                    <span class="font-bold text-slate-800">{{ $bankAccountName ?? 'Belum diatur' }}</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500 font-medium">No. Rekening</span>
-                                    <span class="font-bold text-blue-700 text-base tracking-wider">{{ $bankAccountNumber ?? 'Belum diatur' }}</span>
-                                </div>
-                            </div>
-                            <p class="text-[10px] text-emerald-600 font-bold italic">
-                                *Transfer Bank akan langsung terverifikasi & saldo otomatis bertambah.
-                            </p>
-                        </div>
+                    <input type="hidden" name="metode" value="Bayar Langsung">
                     </div>
 
                     <div x-show="metodeWajib === 'Bayar Langsung'"
@@ -328,7 +295,7 @@
     </div>
 
     {{-- ================= Popup Modal Sukarela ================= --}}
-    <div id="modalSukarela" x-data="{ metode: 'Transfer Bank (Manual)' }" class="fixed inset-0 z-[99] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-all duration-300 hidden">
+    <div id="modalSukarela" class="fixed inset-0 z-[99] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-all duration-300 hidden">
         <div class="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl p-8 border border-slate-100 relative overflow-hidden transform transition-all duration-300 scale-95 translate-y-8">
 
             <div class="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-bl-full -z-0"></div>
@@ -348,46 +315,13 @@
                     <input type="hidden" name="type" value="sukarela">
 
                     <div>
-                        <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Metode Pembayaran</label>
-                        <select name="metode" x-model="metode" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all">
-                            <option value="Transfer Bank (Manual)">Transfer Bank (Manual)</option>
-                            <option value="Potong Gaji (Bulan Depan)">Potong Gaji (Bulan Depan)</option>
-                        </select>
-                    </div>
-
-                    <div>
                         <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Nominal Simpanan (Rp)</label>
                         <input type="number" name="nominal" placeholder="Contoh: 500000" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all placeholder:text-slate-300">
                     </div>
 
-                    <div x-show="metode === 'Transfer Bank (Manual)'"
-                         x-transition:enter="transition ease-out duration-200"
-                         x-transition:enter-start="opacity-0 scale-95"
-                         x-transition:enter-end="opacity-100 scale-100">
-                        <div class="bg-blue-50 p-5 rounded-2xl border border-blue-100 space-y-3">
-                            <p class="text-[10px] font-black text-blue-700 uppercase tracking-widest">Transfer ke Rekening</p>
-                            <div class="bg-white rounded-xl px-4 py-3 space-y-2 text-sm">
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500 font-medium">Bank</span>
-                                    <span class="font-bold text-slate-800">{{ $bankName ?? 'Belum diatur' }}</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500 font-medium">Atas Nama</span>
-                                    <span class="font-bold text-slate-800">{{ $bankAccountName ?? 'Belum diatur' }}</span>
-                                </div>
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500 font-medium">No. Rekening</span>
-                                    <span class="font-bold text-blue-700 text-base tracking-wider">{{ $bankAccountNumber ?? 'Belum diatur' }}</span>
-                                </div>
-                            </div>
-                            <p class="text-[10px] text-blue-600 font-bold leading-relaxed italic">
-                                *Lakukan transfer sesuai nominal & konfirmasi bukti bayar ke pengurus.
-                            </p>
-                        </div>
-                    </div>
+                    <input type="hidden" name="metode" value="Potong Gaji (Bulan Depan)">
 
-                    <div x-show="metode === 'Potong Gaji (Bulan Depan)'"
-                         x-transition:enter="transition ease-out duration-200"
+                    <div x-transition:enter="transition ease-out duration-200"
                          x-transition:enter-start="opacity-0 scale-95"
                          x-transition:enter-end="opacity-100 scale-100">
                         <div class="bg-amber-50 p-5 rounded-2xl border border-amber-100 space-y-2">

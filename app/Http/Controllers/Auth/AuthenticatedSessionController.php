@@ -8,7 +8,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
-use Spatie\Permission\Exceptions\RoleDoesNotExist;
 
 class AuthenticatedSessionController extends Controller
 {
@@ -25,31 +24,21 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
-        try {
-            if ($user->hasRole('super_admin')) {
-                return redirect()->route('super-admin.dashboard');
-            }
+        $role = $user->getRoleNames()->first();
 
-            if ($user->hasRole('admin')) {
-                return redirect()->route('admin.dashboard');
-            }
+        $request->session()->put('user_role', $role);
 
-            if ($user->hasRole('anggota')) {
-                return redirect()->route('anggota.dashboard');
-            }
+        $roleRoutes = [
+            'super_admin' => 'super-admin.dashboard',
+            'admin' => 'admin.dashboard',
+            'anggota' => 'anggota.dashboard',
+            'pengurus' => 'pengurus.dashboard',
+            'pengawas' => 'pengawas.dashboard',
+        ];
 
-            if ($user->hasRole('pengurus')) {
-                return redirect()->route('pengurus.dashboard');
-            }
+        $route = $roleRoutes[$role] ?? 'dashboard';
 
-            if ($user->hasRole('pengawas')) {
-                return redirect()->route('pengawas.dashboard');
-            }
-        } catch (RoleDoesNotExist $e) {
-            return redirect()->route('dashboard');
-        }
-
-        return redirect()->route('dashboard');
+        return redirect()->route($route);
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -57,7 +46,6 @@ class AuthenticatedSessionController extends Controller
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
         return redirect('/');

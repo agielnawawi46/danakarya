@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Anggota;
 use App\Http\Controllers\Controller;
 use App\Models\Installment;
 use App\Models\Loan;
-use App\Models\Organization;
 use App\Models\Saving;
 use App\Models\SavingsTransaction;
 use Illuminate\Http\Request;
@@ -52,7 +51,7 @@ class AngsuranController extends Controller
             }
         }
 
-        $organization = Organization::first();
+        $organization = auth()->user()->organization;
         $bankName = $organization?->bank_name;
         $bankAccountName = $organization?->bank_account_name;
         $bankAccountNumber = $organization?->bank_account_number;
@@ -73,6 +72,7 @@ class AngsuranController extends Controller
         ]);
 
         $user = Auth::user();
+        $orgId = $user->organization_id;
         $installment = Installment::with('loan')->findOrFail($request->installment_id);
         $paymentMethod = $request->payment_method ?? 'saldo_sukarela';
 
@@ -86,8 +86,8 @@ class AngsuranController extends Controller
 
         if ($paymentMethod === 'saldo_sukarela') {
             $saving = Saving::firstOrCreate(
-                ['user_id' => $user->id, 'type' => 'sukarela'],
-                ['balance' => 0]
+                ['user_id' => $user->id, 'type' => 'sukarela', 'organization_id' => $orgId],
+                ['balance' => 0, 'organization_id' => $orgId]
             );
 
             if ($saving->balance < $installment->amount) {
@@ -97,12 +97,15 @@ class AngsuranController extends Controller
             $saving->decrement('balance', $installment->amount);
 
             SavingsTransaction::create([
+                'organization_id' => $orgId,
                 'saving_id' => $saving->id,
                 'user_id' => $user->id,
                 'type' => 'debit',
                 'amount' => $installment->amount,
+                'status' => 'approved',
                 'payment_method' => $paymentMethod,
-                'description' => 'Pembayaran angsuran ke-'.$installment->installment_number,
+                'transaction_date' => now(),
+                'description' => 'Pembayaran angsuran ke-' . $installment->installment_number,
             ]);
 
             $installment->update([
@@ -118,13 +121,15 @@ class AngsuranController extends Controller
             ]);
 
             SavingsTransaction::create([
+                'organization_id' => $orgId,
+                'saving_id' => null,
                 'user_id' => $user->id,
                 'type' => 'credit',
                 'amount' => $installment->amount,
                 'status' => 'approved',
                 'payment_method' => 'transfer_bank',
-                'verified_at' => now(),
-                'description' => 'Pembayaran angsuran ke-'.$installment->installment_number.' via Transfer Bank',
+                'transaction_date' => now(),
+                'description' => 'Pembayaran angsuran ke-' . $installment->installment_number . ' via Transfer Bank',
             ]);
         } else {
             $installment->update([
